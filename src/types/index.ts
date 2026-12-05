@@ -15,6 +15,13 @@ export interface Bucket {
   amount: number;
 }
 
+export interface ClaimSummary {
+  department: Department;
+  totalClaims: number;
+  totalAmount: number;
+  byStatus: Record<ClaimStatus, Bucket>;
+}
+
 // ---- Reports ----
 export interface ReportFilters {
   department: Department;

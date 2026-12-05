@@ -19,7 +19,7 @@ type Doc = PDFKit.PDFDocument;
 
 // Generic PDF builder: give it a definition (title + sections) and a path, it handles
 // layout, page breaks, repeated table headers and page numbers.
-// Everything here is synchronous CPU work on the main thread, which is what Phase 1 measures.
+// Layout and drawing are CPU-heavy; report generation calls this from a worker thread.
 export async function generatePdf(definition: PdfDocumentDefinition, filePath: string): Promise<PdfResult> {
   await mkdir(path.dirname(filePath), { recursive: true });
 

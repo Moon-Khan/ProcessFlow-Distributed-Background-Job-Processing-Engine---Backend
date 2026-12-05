@@ -10,20 +10,19 @@ import type {
   Department,
   EmailMessage,
   GeneratedReport,
-  PdfDocumentDefinition,
   PdfResult,
   ReportFilters,
+  ReportPdfClaim,
   ReportRequest,
   ReportTotals,
   UserTotal,
 } from '../types/index.js';
-import { addToBucket, capitalize, elapsedMs, formatDate, formatMoney, roundBuckets, roundMoney } from '../utils/index.js';
+import { addToBucket, capitalize, elapsedMs, formatMoney, roundBuckets, roundMoney } from '../utils/index.js';
 import { sendEmail } from './email.service.js';
-import { generatePdf } from './pdf.service.js';
+import { generatePdfInWorker } from './report-pdf-worker.service.js';
 import { getUserOrFail } from './users.service.js';
 
-// Naive on purpose (Phase 1): everything runs inside the HTTP request, on the main thread.
-// If the email step fails, the whole request fails and the PDF work is wasted.
+// PDF preparation and rendering run in a worker; email and persistence remain in the request.
 export async function generateReport({ userId, ...filters }: ReportRequest): Promise<GeneratedReport> {
   const user = await getUserOrFail(userId);
 
@@ -38,7 +37,14 @@ export async function generateReport({ userId, ...filters }: ReportRequest): Pro
   started = performance.now();
   // posix join: the path is stored in the DB, so keep "/" even on Windows.
   const filePath = path.posix.join(config.reportsDir, `${filters.department}-${randomUUID()}.pdf`);
-  const pdf = await generatePdf(buildPdfDefinition(totals, claims), filePath);
+  const pdfClaims: ReportPdfClaim[] = claims.map((claim) => ({
+    id: claim.id,
+    userId: claim.userId,
+    amount: claim.amount,
+    status: claim.status,
+    createdAt: claim.createdAt.toISOString(),
+  }));
+  const pdf = await generatePdfInWorker({ totals, claims: pdfClaims, filePath });
   const pdfMs = elapsedMs(started);
 
   started = performance.now();
@@ -116,63 +122,5 @@ function buildReportEmail(to: string, totals: ReportTotals, pdf: PdfResult): Ema
       'ProcessFlow',
     ].join('\n'),
     attachments: [{ filename: path.basename(pdf.filePath), path: pdf.filePath, contentType: 'application/pdf' }],
-  };
-}
-
-function buildPdfDefinition(totals: ReportTotals, claims: Claim[]): PdfDocumentDefinition {
-  const { department, status } = totals.filters;
-  const amountColumns = [
-    { header: 'Claims', width: 0.25, align: 'right' as const },
-    { header: 'Amount', width: 0.35, align: 'right' as const },
-  ];
-  const bucketRows = (buckets: Record<string, Bucket>) =>
-    Object.entries(buckets).map(([key, b]) => [capitalize(key), b.count, formatMoney(b.amount)]);
-
-  return {
-    title: `${capitalize(department)} claims report`,
-    subtitle: `Generated ${new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC`,
-    sections: [
-      {
-        type: 'keyValue',
-        title: 'Summary',
-        items: [
-          { label: 'Department', value: capitalize(department) },
-          { label: 'Status', value: status ? capitalize(status) : 'All' },
-          { label: 'Claims', value: totals.count.toLocaleString('en-US') },
-          { label: 'Total amount', value: formatMoney(totals.totalAmount) },
-        ],
-      },
-      {
-        type: 'table',
-        title: 'By status',
-        columns: [{ header: 'Status', width: 0.4 }, ...amountColumns],
-        rows: bucketRows(totals.byStatus),
-      },
-      {
-        type: 'table',
-        title: 'By month',
-        columns: [{ header: 'Month', width: 0.4 }, ...amountColumns],
-        rows: bucketRows(totals.byMonth),
-      },
-      {
-        type: 'table',
-        title: `Top ${REPORT_TOP_USERS} users by amount`,
-        columns: [{ header: 'User ID', width: 0.4 }, ...amountColumns],
-        rows: totals.topUsers.map((u) => [u.userId, u.count, formatMoney(u.amount)]),
-      },
-      { type: 'pageBreak' },
-      {
-        type: 'table',
-        title: `Claim details (${totals.count.toLocaleString('en-US')})`,
-        columns: [
-          { header: 'Claim ID', width: 0.15, align: 'right' },
-          { header: 'User ID', width: 0.15, align: 'right' },
-          { header: 'Status', width: 0.2 },
-          { header: 'Amount', width: 0.25, align: 'right' },
-          { header: 'Created', width: 0.25, align: 'right' },
-        ],
-        rows: claims.map((c) => [c.id, c.userId, capitalize(c.status), formatMoney(c.amount), formatDate(c.createdAt)]),
-      },
-    ],
   };
 }

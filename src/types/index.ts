@@ -47,6 +47,20 @@ export interface GeneratedReport {
   timingsMs: { query: number; totals: number; pdf: number; email: number; save: number };
 }
 
+export interface ReportPdfClaim {
+  id: number;
+  userId: number;
+  amount: number;
+  status: ClaimStatus;
+  createdAt: string;
+}
+
+export interface ReportPdfTask {
+  totals: ReportTotals;
+  claims: ReportPdfClaim[];
+  filePath: string;
+}
+
 // ---- Email (generic: knows nothing about reports) ----
 export interface EmailAttachment {
   filename: string;

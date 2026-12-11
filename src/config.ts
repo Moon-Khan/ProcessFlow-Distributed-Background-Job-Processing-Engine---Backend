@@ -33,4 +33,12 @@ export const config = {
     poolMax: num('DB_POOL_MAX', 10),
     logging: str('DB_LOGGING', 'false') === 'true',
   },
+  redis: {
+    host: str('REDIS_HOST', 'localhost'),
+    port: num('REDIS_PORT', 6379),
+    password: process.env.REDIS_PASSWORD || undefined,
+  },
+  cache: {
+    summaryTtlSeconds: num('CACHE_SUMMARY_TTL_SECONDS', 30),
+  },
 };

@@ -22,7 +22,8 @@ import { sendEmail } from './email.service.js';
 import { generatePdfInWorker } from './report-pdf-worker.service.js';
 import { getUserOrFail } from './users.service.js';
 
-// PDF preparation and rendering run in a worker; email and persistence remain in the request.
+// Called by the BullMQ process worker: it loads data, renders the PDF in a Piscina
+// thread, sends the email, and persists the generated report.
 export async function generateReport({ userId, ...filters }: ReportRequest): Promise<GeneratedReport> {
   const user = await getUserOrFail(userId);
 

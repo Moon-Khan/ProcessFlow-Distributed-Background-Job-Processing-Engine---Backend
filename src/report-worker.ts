@@ -1,5 +1,6 @@
-import { Worker } from 'bullmq';
+import { UnrecoverableError, Worker } from 'bullmq';
 import { AppDataSource } from './db/data-source.js';
+import { NotFoundError } from './errors/http-error.js';
 import { GENERATE_REPORT_JOB, REPORT_QUEUE_NAME, reportQueueConnection } from './queues/report-queue.config.js';
 import { generateReport } from './services/reports.service.js';
 import type { GeneratedReport, ReportJobData } from './types/index.js';
@@ -12,10 +13,19 @@ async function main() {
     REPORT_QUEUE_NAME,
     async (job) => {
       if (job.name !== GENERATE_REPORT_JOB) {
-        throw new Error(`Unsupported job type: ${job.name}`);
+        throw new UnrecoverableError(`Unsupported job type: ${job.name}`);
+      }
+      if (!job.id) {
+        throw new UnrecoverableError('Report job is missing its BullMQ job ID');
       }
 
-      return generateReport(job.data);
+      try {
+        return await generateReport(job.data, job.id);
+      } catch (error) {
+        // A deleted or invalid user will not appear on another attempt.
+        if (error instanceof NotFoundError) throw new UnrecoverableError(error.message);
+        throw error;
+      }
     },
     { connection: reportQueueConnection() },
   );

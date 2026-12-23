@@ -71,7 +71,7 @@ export async function generateReport({ userId, ...filters }: ReportRequest, jobI
   if (!report || !snapshot) throw new Error(`Report snapshot for job ${jobId} was not persisted`);
 
   const started = performance.now();
-  const email = await sendEmail(snapshot.emailMessage, `report-${jobId}`);
+  const email = await sendEmail(snapshot.emailMessage);
   const emailMs = elapsedMs(started);
 
   return {

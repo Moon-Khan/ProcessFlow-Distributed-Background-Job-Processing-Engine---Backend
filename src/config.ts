@@ -18,8 +18,6 @@ export const config = {
   // Where generated PDFs are written, relative to the working directory. Git-ignored.
   reportsDir: str('REPORTS_DIR', 'reports'),
   email: {
-    provider: str('EMAIL_PROVIDER', 'smtp'),
-    elasticEmailApiKey: process.env.ELASTICEMAIL_API_KEY || undefined,
     // An IP, not "localhost": Nodemailer resolves hostnames through DNS (not the hosts file),
     // and a slow or offline DNS server then fails every email.
     smtpHost: str('SMTP_HOST', '127.0.0.1'),

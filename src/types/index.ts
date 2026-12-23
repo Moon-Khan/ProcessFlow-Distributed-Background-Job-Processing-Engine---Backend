@@ -41,8 +41,8 @@ export interface ReportTotals {
   topUsers: UserTotal[];
 }
 
-// Immutable inputs for email retries. Keeping this snapshot avoids rebuilding a
-// different attachment or message body for the same provider idempotency key.
+// Immutable inputs for email retries: a retry resends this exact message instead
+// of re-rendering a different PDF and body.
 export interface ReportJobSnapshot {
   totals: ReportTotals;
   pdf: PdfResult;

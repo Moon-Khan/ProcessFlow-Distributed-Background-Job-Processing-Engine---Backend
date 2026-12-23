@@ -24,7 +24,8 @@
     "migration:show": "npm run typeorm -- migration:show",
     "seed": "tsx --env-file-if-exists=.env src/db/seed.ts",
     "loadtest:baseline": "bash experiments/00-baseline/run.sh",
-    "loadtest:sync": "bash experiments/01-sync/run.sh"
+    "loadtest:sync": "bash experiments/01-sync/run.sh",
+    "loadtest:queue": "bash experiments/04-queue/run.sh"
   },
   "dependencies": {
     "bullmq": "^6.7.14",

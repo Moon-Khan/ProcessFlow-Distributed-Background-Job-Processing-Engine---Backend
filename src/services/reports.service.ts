@@ -13,6 +13,7 @@ import type {
   PdfResult,
   ReportFilters,
   ReportPdfClaim,
+  ReportJobSnapshot,
   ReportRequest,
   ReportTotals,
   UserTotal,
@@ -22,51 +23,101 @@ import { sendEmail } from './email.service.js';
 import { generatePdfInWorker } from './report-pdf-worker.service.js';
 import { getUserOrFail } from './users.service.js';
 
-// PDF preparation and rendering run in a worker; email and persistence remain in the request.
-export async function generateReport({ userId, ...filters }: ReportRequest): Promise<GeneratedReport> {
-  const user = await getUserOrFail(userId);
+// Called by the BullMQ process worker. The immutable snapshot is persisted before
+// the email call so retries reuse the same message and attachment bytes.
+export async function generateReport({ userId, ...filters }: ReportRequest, jobId: string): Promise<GeneratedReport> {
+  const reports = AppDataSource.getRepository(Report);
+  let report = await reports.findOneBy({ jobId });
+  let snapshot = report?.jobSnapshot ?? null;
+  let saveMs = 0;
 
-  let started = performance.now();
-  const claims = await findClaims(filters);
-  const queryMs = elapsedMs(started);
+  if (!snapshot) {
+    const user = await getUserOrFail(userId);
 
-  started = performance.now();
-  const totals = calculateTotals(claims, filters);
-  const totalsMs = elapsedMs(started);
+    let started = performance.now();
+    const claims = await findClaims(filters);
+    const queryMs = elapsedMs(started);
 
-  started = performance.now();
-  // posix join: the path is stored in the DB, so keep "/" even on Windows.
-  const filePath = path.posix.join(config.reportsDir, `${filters.department}-${randomUUID()}.pdf`);
-  const pdfClaims: ReportPdfClaim[] = claims.map((claim) => ({
-    id: claim.id,
-    userId: claim.userId,
-    amount: claim.amount,
-    status: claim.status,
-    createdAt: claim.createdAt.toISOString(),
-  }));
-  const pdf = await generatePdfInWorker({ totals, claims: pdfClaims, filePath });
-  const pdfMs = elapsedMs(started);
+    started = performance.now();
+    const totals = calculateTotals(claims, filters);
+    const totalsMs = elapsedMs(started);
 
-  started = performance.now();
-  const email = await sendEmail(buildReportEmail(user.email, totals, pdf));
+    started = performance.now();
+    // posix join: the path is stored in the DB, so keep "/" even on Windows.
+    const filePath = path.posix.join(config.reportsDir, `${filters.department}-${randomUUID()}.pdf`);
+    const pdfClaims: ReportPdfClaim[] = claims.map((claim) => ({
+      id: claim.id,
+      userId: claim.userId,
+      amount: claim.amount,
+      status: claim.status,
+      createdAt: claim.createdAt.toISOString(),
+    }));
+    const pdf = await generatePdfInWorker({ totals, claims: pdfClaims, filePath });
+    const pdfMs = elapsedMs(started);
+
+    const generatedSnapshot: ReportJobSnapshot = {
+      totals,
+      pdf,
+      emailMessage: buildReportEmail(user.email, totals, pdf),
+      timingsMs: { query: queryMs, totals: totalsMs, pdf: pdfMs },
+    };
+
+    started = performance.now();
+    report = await saveReportSnapshot(jobId, user.id, filters.department, pdf.filePath, generatedSnapshot);
+    saveMs = elapsedMs(started);
+    snapshot = report.jobSnapshot;
+  }
+
+  if (!report || !snapshot) throw new Error(`Report snapshot for job ${jobId} was not persisted`);
+
+  const started = performance.now();
+  const email = await sendEmail(snapshot.emailMessage);
   const emailMs = elapsedMs(started);
-
-  started = performance.now();
-  const report = await saveReport(user.id, filters.department, pdf.filePath);
-  const saveMs = elapsedMs(started);
 
   return {
     reportId: report.id,
     createdAt: report.createdAt,
-    totals,
-    pdf,
+    totals: snapshot.totals,
+    pdf: snapshot.pdf,
     email,
-    timingsMs: { query: queryMs, totals: totalsMs, pdf: pdfMs, email: emailMs, save: saveMs },
+    timingsMs: { ...snapshot.timingsMs, email: emailMs, save: saveMs },
   };
 }
 
-function saveReport(userId: number, department: Department, filePath: string): Promise<Report> {
-  return AppDataSource.getRepository(Report).save({ userId, department, filePath });
+async function saveReportSnapshot(
+  jobId: string,
+  userId: number,
+  department: Department,
+  filePath: string,
+  snapshot: ReportJobSnapshot,
+): Promise<Report> {
+  const reports = AppDataSource.getRepository(Report);
+  // Insert once. A concurrent retry that loses this unique-key race reads the
+  // winner's snapshot, ensuring every attempt sends the exact same email body.
+  await reports
+    .createQueryBuilder()
+    .insert()
+    .into(Report)
+    .values({ jobId, userId, department, filePath, jobSnapshot: snapshot })
+    .orIgnore()
+    .execute();
+
+  let report = await reports.findOneBy({ jobId });
+  if (!report) throw new Error(`Report for job ${jobId} was not persisted`);
+
+  // Support rows from jobs persisted before job snapshots were introduced.
+  if (!report.jobSnapshot) {
+    await reports
+      .createQueryBuilder()
+      .update(Report)
+      .set({ filePath, jobSnapshot: snapshot })
+      .where('"job_id" = :jobId AND "job_snapshot" IS NULL', { jobId })
+      .execute();
+    report = await reports.findOneBy({ jobId });
+  }
+
+  if (!report?.jobSnapshot) throw new Error(`Report snapshot for job ${jobId} was not persisted`);
+  return report;
 }
 
 function findClaims(filters: ReportFilters): Promise<Claim[]> {
@@ -110,6 +161,7 @@ function buildReportEmail(to: string, totals: ReportTotals, pdf: PdfResult): Ema
   const scope = `${capitalize(department)}${status ? ` (${status})` : ''}`;
 
   return {
+    from: config.email.from,
     to,
     subject: `Your ${scope} claims report`,
     text: [

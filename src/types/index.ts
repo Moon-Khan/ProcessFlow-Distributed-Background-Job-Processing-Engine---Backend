@@ -41,8 +41,37 @@ export interface ReportTotals {
   topUsers: UserTotal[];
 }
 
+// Immutable inputs for email retries: a retry resends this exact message instead
+// of re-rendering a different PDF and body.
+export interface ReportJobSnapshot {
+  totals: ReportTotals;
+  pdf: PdfResult;
+  emailMessage: EmailMessage;
+  timingsMs: { query: number; totals: number; pdf: number };
+}
+
 export interface ReportRequest extends ReportFilters {
   userId: number; // who asked for the report; the PDF is emailed to them
+}
+
+// BullMQ stores this small request in Redis; workers reload claims and the user from Postgres.
+export type ReportJobData = ReportRequest;
+
+export type ReportJobStatus = 'queued' | 'active' | 'completed' | 'failed';
+
+// POST /reports will return this after enqueuing, without waiting for PDF/email work.
+export interface ReportJobSubmissionResponse {
+  jobId: string;
+  status: 'queued';
+  statusUrl: string;
+}
+
+// Contract for GET /reports/jobs/:jobId polling.
+export interface ReportJobStatusResponse {
+  jobId: string;
+  status: ReportJobStatus;
+  result?: GeneratedReport;
+  error?: string;
 }
 
 export interface GeneratedReport {
@@ -76,6 +105,7 @@ export interface EmailAttachment {
 }
 
 export interface EmailMessage {
+  from: string;
   to: string;
   subject: string;
   text: string;

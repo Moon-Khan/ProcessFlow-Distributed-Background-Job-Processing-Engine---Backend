@@ -12,7 +12,7 @@ const transporter = nodemailer.createTransport({
 // Generic: sends any message, with optional file attachments. Throws if the SMTP server is unreachable.
 export async function sendEmail(message: EmailMessage): Promise<EmailResult> {
   const info = await transporter.sendMail({
-    from: config.email.from,
+    from: message.from,
     to: message.to,
     subject: message.subject,
     text: message.text,

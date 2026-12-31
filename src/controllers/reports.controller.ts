@@ -4,6 +4,7 @@ import { HttpError, NotFoundError } from '../errors/http-error.js';
 import { enqueueReport, reportQueue } from '../queues/report.queue.js';
 import { getUserOrFail } from '../services/users.service.js';
 import type { ClaimStatus, Department } from '../types/index.js';
+import { toJobStatus } from '../utils/index.js';
 
 // POST /reports  body: { "userId": 1, "department": "health", "status"?: "approved" }
 export async function createReport(req: Request, res: Response) {
@@ -50,13 +51,7 @@ export async function getReportJobStatus(req: Request, res: Response) {
   const state = await job.getState();
   if (state === 'unknown') throw new NotFoundError(`report job ${jobId} not found`);
 
-  const status = state === 'active'
-    ? 'active'
-    : state === 'completed'
-      ? 'completed'
-      : state === 'failed'
-        ? 'failed'
-        : 'queued';
+  const status = toJobStatus(state);
 
   res.json({
     jobId,

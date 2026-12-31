@@ -1,4 +1,4 @@
-import type { Bucket } from '../types/index.js';
+import type { Bucket, JobStatus } from '../types/index.js';
 
 // ---- Numbers ----
 export function roundMoney(value: number): number {
@@ -34,6 +34,12 @@ export function formatDate(date: Date): string {
 
 export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// ---- Jobs ----
+// BullMQ has more states (waiting, delayed, ...); to a client they all mean "queued".
+export function toJobStatus(state: string): JobStatus {
+  return state === 'active' || state === 'completed' || state === 'failed' ? state : 'queued';
 }
 
 // ---- Buckets ----

@@ -17,6 +17,8 @@ export const config = {
   logRequests: str('LOG_REQUESTS', 'false') === 'true',
   // Where generated PDFs are written, relative to the working directory. Git-ignored.
   reportsDir: str('REPORTS_DIR', 'reports'),
+  // Where uploaded CSV files wait for the import worker. Git-ignored.
+  uploadsDir: str('UPLOADS_DIR', 'uploads'),
   email: {
     // An IP, not "localhost": Nodemailer resolves hostnames through DNS (not the hosts file),
     // and a slow or offline DNS server then fails every email.

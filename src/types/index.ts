@@ -1,4 +1,8 @@
 import type { CLAIM_STATUSES, DEPARTMENTS } from '../constants/claims.constants.js';
+import type { IMPORT_COLUMNS } from '../constants/imports.constants.js';
+
+// ---- Jobs ----
+export type JobStatus = 'queued' | 'active' | 'completed' | 'failed';
 
 // ---- Claims ----
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
@@ -20,6 +24,28 @@ export interface ClaimSummary {
   totalClaims: number;
   totalAmount: number;
   byStatus: Record<ClaimStatus, Bucket>;
+}
+
+// ---- Imports ----
+export type ClaimCsvRow = Record<(typeof IMPORT_COLUMNS)[number], string>;
+
+export interface NewClaim {
+  userId: number;
+  amount: number;
+  status: ClaimStatus;
+  department: Department;
+  createdAt: Date;
+}
+
+export interface ImportJobData {
+  filePath: string;
+}
+
+export interface ImportResult {
+  rowsSaved: number;
+  rowsPerSec: number;
+  peakRssMb: number;
+  timingsMs: { parse: number; save: number; total: number };
 }
 
 // ---- Reports ----
@@ -57,7 +83,7 @@ export interface ReportRequest extends ReportFilters {
 // BullMQ stores this small request in Redis; workers reload claims and the user from Postgres.
 export type ReportJobData = ReportRequest;
 
-export type ReportJobStatus = 'queued' | 'active' | 'completed' | 'failed';
+export type ReportJobStatus = JobStatus;
 
 // POST /reports will return this after enqueuing, without waiting for PDF/email work.
 export interface ReportJobSubmissionResponse {

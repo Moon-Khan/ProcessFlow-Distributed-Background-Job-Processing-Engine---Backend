@@ -1,5 +1,8 @@
 import type { CLAIM_STATUSES, DEPARTMENTS } from '../constants/claims.constants.js';
 
+// ---- Jobs ----
+export type JobStatus = 'queued' | 'active' | 'completed' | 'failed';
+
 // ---- Claims ----
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number];
 export type Department = (typeof DEPARTMENTS)[number];
@@ -20,6 +23,56 @@ export interface ClaimSummary {
   totalClaims: number;
   totalAmount: number;
   byStatus: Record<ClaimStatus, Bucket>;
+}
+
+// ---- Imports ----
+export type CsvRecord = Record<string, string | undefined>; // column name -> value
+
+export interface NewClaim {
+  userId: number;
+  amount: number;
+  status: ClaimStatus;
+  department: Department;
+  createdAt: Date;
+}
+
+export interface ImportRow {
+  rowNumber: number; // 1 = the first row after the header
+  record: CsvRecord;
+  claim: NewClaim;
+}
+
+export interface BadRow {
+  rowNumber: number;
+  record: CsvRecord;
+  reason: string;
+}
+
+export interface ImportCheckpoint {
+  lastRow: number;
+  errorFileBytes: number;
+  rowsSaved: number;
+  rowsFailed: number;
+}
+
+export interface ImportProgress {
+  percent: number;
+  rowsDone: number;
+  rowsSaved: number;
+  rowsFailed: number;
+}
+
+export interface ImportJobData {
+  filePath: string;
+}
+
+export interface ImportResult {
+  rowsSaved: number;
+  rowsFailed: number;
+  resumedFromRow: number; // 0 unless an earlier run crashed
+  rowsPerSec: number; // this run only, bad rows included
+  peakRssMb: number;
+  timingsMs: { insert: number; total: number };
 }
 
 // ---- Reports ----
@@ -57,7 +110,7 @@ export interface ReportRequest extends ReportFilters {
 // BullMQ stores this small request in Redis; workers reload claims and the user from Postgres.
 export type ReportJobData = ReportRequest;
 
-export type ReportJobStatus = 'queued' | 'active' | 'completed' | 'failed';
+export type ReportJobStatus = JobStatus;
 
 // POST /reports will return this after enqueuing, without waiting for PDF/email work.
 export interface ReportJobSubmissionResponse {

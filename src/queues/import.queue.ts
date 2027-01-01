@@ -7,7 +7,7 @@ import { reportQueueConnection } from './report-queue.config.js';
 export const importQueue = new Queue<ImportJobData, ImportResult>(IMPORT_QUEUE_NAME, {
   connection: reportQueueConnection(),
   defaultJobOptions: {
-    // One attempt: a retry would start from row 1 and insert the already saved rows again.
+    // One attempt: retries are Phase 7. A rerun would be safe, it continues after the last saved batch.
     attempts: 1,
     removeOnComplete: { age: 60 * 60, count: 50 },
     removeOnFail: { age: 7 * 24 * 60 * 60, count: 100 },

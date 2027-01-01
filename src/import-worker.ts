@@ -14,20 +14,23 @@ async function main() {
     IMPORT_QUEUE_NAME,
     async (job) => {
       if (job.name !== IMPORT_CLAIMS_JOB) throw new UnrecoverableError(`Unsupported job type: ${job.name}`);
-      const result = await importClaims(job.data.filePath);
-      await deleteUpload(job.data.filePath); // a failed import keeps its file for inspection
-      return result;
+      if (!job.id) throw new UnrecoverableError('Import job has no id');
+      return importClaims(job.id, job.data.filePath, (progress) => job.updateProgress(progress));
     },
     {
       connection: reportQueueConnection(),
-      // If the worker dies mid-import, mark the job failed instead of running it again from row 1
-      // (which would insert the saved rows twice). Crash recovery is Phase 8.
-      maxStalledCount: 0,
+      // If the worker dies mid-import, run the job once more: import_batches makes it continue where it stopped.
+      // Only once, so a file that always crashes the worker can't crash it forever.
+      maxStalledCount: 1,
     },
   );
 
   worker.on('active', (job) => console.log(`Import job ${job.id} started`));
-  worker.on('completed', (job, result) => console.log(`Import job ${job.id} completed`, result));
+  worker.on('completed', (job, result) => {
+    console.log(`Import job ${job.id} completed`, result);
+    // Deleted only now: a rerun after a crash still needs the file. A failed import keeps it for inspection.
+    deleteUpload(job.data.filePath).catch((error) => console.error('Could not delete the upload:', error));
+  });
   worker.on('failed', (job, error) => console.error(`Import job ${job?.id ?? '(unknown)'} failed: ${error.message}`));
   worker.on('error', (error) => console.error('Import worker error:', error));
 

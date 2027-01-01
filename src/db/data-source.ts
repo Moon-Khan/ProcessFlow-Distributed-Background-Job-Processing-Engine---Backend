@@ -3,6 +3,7 @@ import path from 'node:path';
 import { DataSource } from 'typeorm';
 import { config } from '../config.js';
 import { Claim } from './entities/Claim.js';
+import { ImportBatch } from './entities/ImportBatch.js';
 import { Report } from './entities/Report.js';
 import { User } from './entities/User.js';
 
@@ -14,7 +15,7 @@ export const AppDataSource = new DataSource({
   username: config.db.user,
   password: config.db.password,
   database: config.db.name,
-  entities: [User, Claim, Report],
+  entities: [User, Claim, Report, ImportBatch],
   // .ts when run through tsx, .js after `npm run build`
   migrations: [path.join(__dirname, 'migrations', '*.{ts,js}')],
   // Never let TypeORM change the schema by itself: every change is a reviewed migration.

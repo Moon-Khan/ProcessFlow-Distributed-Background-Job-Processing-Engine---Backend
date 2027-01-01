@@ -36,6 +36,15 @@ export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+// ---- CSV ----
+export function toCsvLine(values: Array<string | number | undefined>): string {
+  const cells = values.map((value) => {
+    const text = String(value ?? '');
+    return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  });
+  return `${cells.join(',')}\n`;
+}
+
 // ---- Jobs ----
 // BullMQ has more states (waiting, delayed, ...); to a client they all mean "queued".
 export function toJobStatus(state: string): JobStatus {

@@ -1,5 +1,4 @@
 import type { CLAIM_STATUSES, DEPARTMENTS } from '../constants/claims.constants.js';
-import type { IMPORT_COLUMNS } from '../constants/imports.constants.js';
 
 // ---- Jobs ----
 export type JobStatus = 'queued' | 'active' | 'completed' | 'failed';
@@ -27,7 +26,7 @@ export interface ClaimSummary {
 }
 
 // ---- Imports ----
-export type ClaimCsvRow = Record<(typeof IMPORT_COLUMNS)[number], string>;
+export type CsvRecord = Record<string, string | undefined>; // column name -> value
 
 export interface NewClaim {
   userId: number;
@@ -37,15 +36,43 @@ export interface NewClaim {
   createdAt: Date;
 }
 
+export interface ImportRow {
+  rowNumber: number; // 1 = the first row after the header
+  record: CsvRecord;
+  claim: NewClaim;
+}
+
+export interface BadRow {
+  rowNumber: number;
+  record: CsvRecord;
+  reason: string;
+}
+
+export interface ImportCheckpoint {
+  lastRow: number;
+  errorFileBytes: number;
+  rowsSaved: number;
+  rowsFailed: number;
+}
+
+export interface ImportProgress {
+  percent: number;
+  rowsDone: number;
+  rowsSaved: number;
+  rowsFailed: number;
+}
+
 export interface ImportJobData {
   filePath: string;
 }
 
 export interface ImportResult {
   rowsSaved: number;
-  rowsPerSec: number;
+  rowsFailed: number;
+  resumedFromRow: number; // 0 unless an earlier run crashed
+  rowsPerSec: number; // this run only, bad rows included
   peakRssMb: number;
-  timingsMs: { parse: number; save: number; total: number };
+  timingsMs: { insert: number; total: number };
 }
 
 // ---- Reports ----

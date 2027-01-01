@@ -1,7 +1,9 @@
 # Phase 5: import a large claims CSV
 
 ## Problem
-Staff import big claim files (500,000 rows, ~100 MB). The naive import (`src/services/imports.service.ts`):
+Results: [`before.md`](before.md) (naive, commit 3433886) and [`after.md`](after.md) (streaming + batches).
+
+Staff import big claim files (500,000 rows, ~100 MB). The naive import (commit 3433886):
 1. reads the whole file into memory,
 2. keeps every parsed row in memory at the same time,
 3. saves rows one by one with `repository.save()`,
@@ -31,7 +33,7 @@ npm run worker:import:256m     #   or: the same worker with a 256 MB heap limit
 curl -X POST localhost:3000/claims/imports -H 'Content-Type: text/csv' -T uploads/claims-500k.csv
 curl localhost:3000/claims/imports/<jobId>
 ```
-The file with bad rows stops at row 1000, so use `claims-10k.csv` to measure rows/sec. A 2,000-row smoke test saved
+With the naive version, the file with bad rows stops at row 1000, so use `claims-10k.csv` to measure rows/sec. A 2,000-row smoke test saved
 105 rows/s, so importing all 500k rows this way would take over an hour.
 
 The 256 MB limit is Node's heap limit (`--max-old-space-size`), not a container limit: total process memory (RSS) can
